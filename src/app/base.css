@@ -122,3 +122,24 @@ body {
 .cr-step-running .cr-step-mark {
   color: #6ea8fe;
 }
+
+/* Sits beside the model picker: the way back when edits have stacked up. */
+.cr-reset {
+  flex: 0 0 auto;
+  padding: 0 12px;
+  height: 34px;
+  border: 1px solid #2b2b2e;
+  border-radius: 7px;
+  background: transparent;
+  color: #9aa0a5;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.cr-reset:hover:not(:disabled) {
+  color: #e8e8ea;
+  border-color: #3a3a3e;
+}
+.cr-reset:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

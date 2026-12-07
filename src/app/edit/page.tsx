@@ -49,11 +49,41 @@ function EditorInner() {
       apiRef.current = api;
       try {
         if (src) {
-          await api.importUrl("/api/proxy-video?src=" + encodeURIComponent(src));
+          // The filename rides in the path, not just the query, because the
+          // engine names the clip after the URL's last segment — otherwise
+          // every imported clip shows up in the project panel as "proxy-video".
+          const guessed = (() => {
+            try {
+              const leaf = new URL(src).pathname.split("/").filter(Boolean).pop() ?? "";
+              return /\.[a-z0-9]{2,4}$/i.test(leaf) ? leaf : "clip.mp4";
+            } catch {
+              return "clip.mp4";
+            }
+          })();
+          await api.importUrl(
+            "/api/proxy-video/" + encodeURIComponent(guessed) + "?src=" + encodeURIComponent(src),
+          );
         } else {
           await api.execute("file.importDemoFootage", { scene: "OceanSunset" });
         }
-        await api.execute("file.newSequence", { name: "Cutroom", width: 1080, height: 1920, fps: 30, fromItem: 1 });
+
+        // An imported video keeps its own shape: forcing a 16:9 generation
+        // into a portrait frame crops it, which nobody asked for. The built-in
+        // demo deliberately stays 9:16 — it is a vertical social edit, and the
+        // letterboxed 16:9 source is what gives fill_frame something to do.
+        let width = 1080, height = 1920, fps = 30;
+        try {
+          if (!src) throw new Error("demo stays vertical");
+          const items = (await api.execute("project.items", {})) as { rows?: Array<Record<string, any>> };
+          const row = (items.rows ?? []).find((r) => /\d+\s*x\s*\d+/.test(String(r?.cells?.["Video Info"] ?? "")));
+          const dims = String(row?.cells?.["Video Info"] ?? "").match(/(\d+)\s*x\s*(\d+)/);
+          const rate = String(row?.cells?.["Frame Rate"] ?? "").match(/([\d.]+)/);
+          if (dims) { width = Number(dims[1]); height = Number(dims[2]); }
+          if (rate) fps = Math.round(Number(rate[1])) || 30;
+        } catch {
+          /* the demo clip, or unreadable dimensions: keep the 9:16 default */
+        }
+        await api.execute("file.newSequence", { name: "Cutroom", width, height, fps, fromItem: 1 });
         await api.execute("timeline.place", { item: 1, track: "V1", seconds: 0, matchSequence: false });
         setBooted(true);
       } catch (e) {
@@ -170,6 +200,17 @@ function EditorInner() {
           />
 
           <div className="cr-row">
+            {/* Edits compound: each run applies on top of the last, so two
+                "half speed" runs really do make an 18s clip 72s long. That is
+                correct, and confusing without a way back to the start. */}
+            <button
+              className="cr-reset"
+              onClick={() => window.location.reload()}
+              disabled={busy}
+              title="Reload the original clip and start over"
+            >
+              Reset
+            </button>
             <select className="cr-select" value={model} onChange={(e) => setModel(e.target.value)} disabled={busy}>
               {ORCHESTRATOR_MODELS.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -241,6 +282,11 @@ function EditorInner() {
               Download {download.name}
             </a>
           ) : null}
+
+          <p className="cr-note">
+            Each run edits the result of the one before it, so &ldquo;half speed&rdquo; twice
+            makes an 18s clip 72s long. Press Reset for a clean copy.
+          </p>
 
           <p className="cr-note">
             H.264 cannot encode in the browser build — it needs a thread pool WebAssembly
