@@ -34,6 +34,28 @@ SNAPSHOT → ROUTE → PLAN → VALIDATE → EXECUTE → REPAIR → REPORT
 
 **Export.** Three engine details that are easy to get wrong, all found by rendering files and looking at them: `export.quick` writes into FilmCraft's own in-memory filesystem and does *not* fire `filmcraft:save`, so the bytes must be read back with `readFile` at the path it returns; it needs a named preset, because a bare format renders at the full sequence size (~150s for 18s of 1080×1920 GIF against ~4s for the 640×360 preset); and `burnCaptions` is off by default, so without it a caption the user just asked for is missing from the file they download.
 
+## Is the orchestrator doing anything?
+
+FilmCraft does the editing — that is the point, and the brief specifies it. So the fair question is whether the layer between the model and the engine earns its place. `scripts/ablation.mjs` answers it by running the **same open model on the same instruction twice**: once wired straight to FilmCraft with the real 387-command catalogue and parameter schemas, once through this pipeline. It compares the resulting timeline, not the commands' return values.
+
+*"half speed, cool blue grade, big captions saying SLOW DOWN"*
+
+| | model → editor | model → orchestrator → editor |
+|---|---|---|
+| half speed | yes | yes |
+| captions "SLOW DOWN" | yes | yes |
+| colour grade | **not applied** | applied |
+| fill the vertical frame | never attempted | applied |
+| | reported *"4 ok / 1 failed"* | 6/6 steps · 5.6s · $0.0006 |
+
+The baseline tried `effects.apply {"effect":"Lumetri Color"}` → *unknown effect*, then `effects.setParam` twice → *need `clip`*. It has no way to know what clips exist or what the engine's grades are really called.
+
+The part that matters is the last row: **the baseline reported four of five commands OK.** It believes it succeeded. Nothing in it can notice that the grade the user asked for never landed. Run it yourself:
+
+```bash
+OPENROUTER_API_KEY=sk-or-... node scripts/ablation.mjs
+```
+
 ## Honest limits
 
 - **H.264 cannot encode in the browser build** — it needs a thread pool WebAssembly does not get here. Verified: `crossOriginIsolated` and `SharedArrayBuffer` both true changes nothing. GIF (~4s), ProRes (~70s), image sequences and audio all work, and those are what the editor offers. The built-in GIF preset is fixed at 640×360, so a vertical sequence is pillarboxed in it; ProRes keeps the full frame.
