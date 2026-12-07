@@ -123,9 +123,21 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "add_caption", command: "captions.add", pack: "text",
-    desc: "Add a caption at a time, for a duration.",
-    args: { text: "string", seconds: "number — start", durationSeconds: "number" },
-    map: (a) => ({ track: "C1", text: a.text, seconds: a.seconds ?? 0, durationSeconds: a.durationSeconds ?? 3 }),
+    desc: "Add a caption. Leave durationSeconds out and it runs to the end of the sequence, which is what “caption it X” means. Only set it when the request is really about timing, e.g. several captions in sequence.",
+    args: { text: "string", seconds: "number — start, default 0", durationSeconds: "number — omit to span the rest of the sequence" },
+    // The engine defaults this to 3 seconds. On an 18s clip that is a flash,
+    // not a caption, so the default here is the rest of the sequence instead.
+    map: (a, s) => {
+      const start = Number(a.seconds ?? 0);
+      const end = s.sequence?.durationSeconds ?? 0;
+      const rest = end > start ? Number((end - start).toFixed(2)) : 0;
+      return {
+        track: "C1",
+        text: a.text,
+        seconds: start,
+        durationSeconds: a.durationSeconds ?? (rest >= 1 ? rest : 3),
+      };
+    },
   },
   {
     name: "style_captions", command: "captions.setStyle", pack: "text",

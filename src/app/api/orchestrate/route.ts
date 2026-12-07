@@ -45,6 +45,7 @@ const RULES = `RULES
 - args_json is a JSON object string containing only that tool's args.
 - Only use clip ids present in the state. Never invent one.
 - If a clip's source aspect differs from the sequence, call fill_frame on it first — ONCE. It is idempotent, so a second call is wasted.
+- set_speed changes how long the sequence is, so do it BEFORE adding captions or titles — otherwise they are timed against the old length.
 - A camera move needs TWO keyframe_transform steps on the same param at different times and values. One is not a move. Ease only a keyframe you have already set.
 - add_caption_track must come before any add_caption.
 - A punch-in is two keyframe_transform calls on "scale" (e.g. 100 then 112) plus ease_keyframe on the second.
