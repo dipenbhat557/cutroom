@@ -153,11 +153,20 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "export_video", command: "export.quick", pack: "export",
-    desc: "Render the sequence. gif = small and shareable; mjpeg = full quality with audio. H.264 cannot encode in the browser build, so never ask for it.",
-    args: { format: "gif | mjpeg | prores" },
+    desc: "Render the sequence to a file the user can download. gif is the only quick option (about 4s); prores is full quality but takes over a minute. H.264 cannot encode in the browser build, so never ask for it.",
+    args: { format: "gif | prores" },
+    // Named presets, not bare formats: export.quick resolves a preset to real
+    // settings, and a bare format renders at the full sequence size — 18s of
+    // 1080x1920 GIF takes ~150s, against ~4s for the 640x360 preset.
     map: (a) => {
-      const format = a.format === "mjpeg" || a.format === "prores" ? a.format : "gif";
-      return { format, path: `/exports/cutroom.${format === "gif" ? "gif" : "mov"}` };
+      const prores = a.format === "prores" || a.format === "mov";
+      return {
+        preset: prores ? "Apple ProRes 422 Proxy" : "Animated GIF 640\u00d7360",
+        path: prores ? "/exports/cutroom.mov" : "/exports/cutroom.gif",
+        wait: true,
+        // Off by default; without it captions are missing from the render.
+        burnCaptions: true,
+      };
     },
   },
 ];

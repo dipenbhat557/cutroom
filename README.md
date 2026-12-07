@@ -32,9 +32,11 @@ SNAPSHOT → ROUTE → PLAN → VALIDATE → EXECUTE → REPAIR → REPORT
 
 **Execute & repair.** Destructive steps renumber clip ids, so state is re-snapshotted after each one. When the engine rejects a step, its own error message is the repair prompt — bounded to two attempts. If a step still cannot land it is reported as failed, not quietly dropped.
 
+**Export.** Three engine details that are easy to get wrong, all found by rendering files and looking at them: `export.quick` writes into FilmCraft's own in-memory filesystem and does *not* fire `filmcraft:save`, so the bytes must be read back with `readFile` at the path it returns; it needs a named preset, because a bare format renders at the full sequence size (~150s for 18s of 1080×1920 GIF against ~4s for the 640×360 preset); and `burnCaptions` is off by default, so without it a caption the user just asked for is missing from the file they download.
+
 ## Honest limits
 
-- **H.264 cannot encode in the browser build** — it needs a thread pool WebAssembly does not get here. Verified: `crossOriginIsolated` and `SharedArrayBuffer` both true changes nothing. GIF, MJPEG, ProRes and image sequences all export fine, and those are what the editor offers.
+- **H.264 cannot encode in the browser build** — it needs a thread pool WebAssembly does not get here. Verified: `crossOriginIsolated` and `SharedArrayBuffer` both true changes nothing. GIF (~4s), ProRes (~70s), image sequences and audio all work, and those are what the editor offers. The built-in GIF preset is fixed at 640×360, so a vertical sequence is pillarboxed in it; ProRes keeps the full frame.
 - **Generation needs your own Higgsfield key**, exactly as upstream designed it. The editor does not — it opens on built-in demo footage, so the added feature is usable immediately.
 - The FilmCraft wasm is **67 MB**, so first load of `/edit` is genuinely slow.
 
@@ -49,7 +51,7 @@ SNAPSHOT → ROUTE → PLAN → VALIDATE → EXECUTE → REPAIR → REPORT
 | `src/filmcraft/orchestrate.ts` | Snapshot, run loop, repair, cost accounting. |
 | `src/app/api/orchestrate/route.ts` | Model routing and the strict JSON schema. Keeps the key server-side. |
 | `src/app/api/proxy-video/route.ts` | Same-origin proxy with a host allowlist, because FilmCraft cannot fetch cross-origin. The allowlist is deliberate — an open proxy would let anyone fetch anything through this deployment. |
-| `src/app/edit/page.tsx` | The editor UI: instruction box, model picker, live step log. |
+| `src/app/edit/page.tsx` | The editor UI: instruction box, model picker, live step log, export. |
 | `src/openhiggsfield/topbar.tsx` | Added the keyless `Editor` entry point. |
 | `src/openhiggsfield/viewer.tsx` | Added "Edit this video" on a finished run. |
 | `src/openhiggsfield/openhiggsfield-app.tsx` | Upstream opens the API-key modal on mount; that wall is removed so a first-time visitor reaches the editor. The modal still opens on the first generate attempt. |

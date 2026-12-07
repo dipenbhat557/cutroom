@@ -41,6 +41,7 @@ function EditorInner() {
   const [summary, setSummary] = useState("");
   const [error, setError] = useState("");
   const [download, setDownload] = useState<{ name: string; url: string } | null>(null);
+  const [exporting, setExporting] = useState<"gif" | "prores" | null>(null);
 
   const onReady = useCallback(
     async (api: FilmcraftApi) => {
@@ -80,6 +81,16 @@ function EditorInner() {
         onPlan: (p) => setIntent(p.intent),
         onStep: (s) => setSteps((prev) => [...prev, s]),
       });
+      // A plan may end in export_video. That writes a file but cannot hand it
+      // to the browser, so the newest one is collected here and offered.
+      if (report.steps.some((s) => s.tool === "export_video" && (s.status === "ok" || s.status === "repaired"))) {
+        const newest = api.files().filter((f) => f.path.startsWith("/exports/")).pop();
+        if (newest) {
+          const bytes = await api.readFile(newest.path);
+          const name = newest.path.split("/").pop() ?? "cutroom";
+          setDownload({ name, url: URL.createObjectURL(new Blob([bytes as BlobPart])) });
+        }
+      }
       const landed = report.steps.filter((s) => s.status === "ok" || s.status === "repaired").length;
       setSummary(
         landed + "/" + report.steps.length + " steps · " +
@@ -93,16 +104,34 @@ function EditorInner() {
     }
   }
 
-  async function exportAs(format: "gif" | "mjpeg") {
+  /* export.quick writes into FilmCraft's own in-memory filesystem and returns
+     the real path — it does NOT fire filmcraft:save, so the bytes have to be
+     read back explicitly. It also needs a named preset: a bare format renders
+     at the full sequence size, which is ~150s for 18s of 1080x1920 GIF
+     against ~4s for the 640x360 preset. */
+  async function exportAs(kind: "gif" | "prores") {
     const api = apiRef.current;
-    if (!api) return;
+    if (!api || exporting) return;
     setDownload(null);
     setError("");
-    const path = format === "gif" ? "/exports/cutroom.gif" : "/exports/cutroom.mov";
+    setExporting(kind);
+    const preset = kind === "gif" ? "Animated GIF 640\u00d7360" : "Apple ProRes 422 Proxy";
+    const path = kind === "gif" ? "/exports/cutroom.gif" : "/exports/cutroom.mov";
     try {
-      await api.execute("export.quick", { format, path });
+      // burnCaptions is off by default, so without it a caption the user just
+      // asked for is silently missing from the file they download.
+      const res = (await api.execute("export.quick", {
+        preset, path, wait: true, burnCaptions: true,
+      })) as { path?: string } | null;
+      const real = res?.path ?? path;
+      const bytes = await api.readFile(real);
+      const name = real.split("/").pop() ?? "cutroom";
+      const blob = new Blob([bytes as BlobPart], { type: kind === "gif" ? "image/gif" : "video/quicktime" });
+      setDownload({ name, url: URL.createObjectURL(blob) });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setExporting(null);
     }
   }
 
@@ -177,11 +206,11 @@ function EditorInner() {
           {error ? <div className="cr-error">{error}</div> : null}
 
           <div className="cr-exports">
-            <button className="cr-ghost" onClick={() => void exportAs("gif")} disabled={!booted}>
-              Export GIF
+            <button className="cr-ghost" onClick={() => void exportAs("gif")} disabled={!booted || !!exporting}>
+              {exporting === "gif" ? "Rendering GIF\u2026" : "Export GIF \u00b7 ~4s"}
             </button>
-            <button className="cr-ghost" onClick={() => void exportAs("mjpeg")} disabled={!booted}>
-              Export MOV
+            <button className="cr-ghost" onClick={() => void exportAs("prores")} disabled={!booted || !!exporting}>
+              {exporting === "prores" ? "Rendering ProRes\u2026" : "Export ProRes \u00b7 ~70s"}
             </button>
           </div>
 
@@ -191,7 +220,12 @@ function EditorInner() {
             </a>
           ) : null}
 
-          <p className="cr-note">H.264 cannot encode in the browser build, so exports are GIF, MJPEG or ProRes.</p>
+          <p className="cr-note">
+            H.264 cannot encode in the browser build — it needs a thread pool WebAssembly
+            does not get here — so exports are GIF, ProRes or image sequences. The GIF
+            preset is fixed at 640×360, so a vertical sequence is pillarboxed in it;
+            ProRes keeps the full frame.
+          </p>
         </aside>
 
         <main className="cr-stage">
