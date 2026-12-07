@@ -38,6 +38,7 @@ function EditorInner() {
   const [model, setModel] = useState(ORCHESTRATOR_MODELS[0].id);
   const [intent, setIntent] = useState("");
   const [steps, setSteps] = useState<StepOutcome[]>([]);
+  const [running, setRunning] = useState<{ tool: string; why: string } | null>(null);
   const [summary, setSummary] = useState("");
   const [error, setError] = useState("");
   const [download, setDownload] = useState<{ name: string; url: string } | null>(null);
@@ -72,6 +73,7 @@ function EditorInner() {
     if (!api || busy) return;
     setBusy(true);
     setSteps([]);
+    setRunning(null);
     setIntent("");
     setSummary("");
     setError("");
@@ -79,7 +81,11 @@ function EditorInner() {
       const report = await runInstruction(api, instruction, {
         model,
         onPlan: (p) => setIntent(p.intent),
-        onStep: (s) => setSteps((prev) => [...prev, s]),
+        onStepStart: (s) => setRunning({ tool: s.tool, why: s.why }),
+        onStep: (s) => {
+          setRunning(null);
+          setSteps((prev) => [...prev, s]);
+        },
       });
       // A plan may end in export_video. That writes a file but cannot hand it
       // to the browser, so the newest one is collected here and offered.
@@ -104,6 +110,7 @@ function EditorInner() {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      setRunning(null);
       setBusy(false);
     }
   }
@@ -205,6 +212,17 @@ function EditorInner() {
               </li>
             ))}
           </ol>
+
+          {running ? (
+            <div className="cr-step cr-step-running">
+              <div className="cr-step-head">
+                <span className="cr-step-mark">RUN</span>
+                <span className="cr-step-tool">{running.tool}</span>
+                <span className="cr-step-ms">working\u2026</span>
+              </div>
+              <div className="cr-step-why">{running.why}</div>
+            </div>
+          ) : null}
 
           {summary ? <div className="cr-summary">{summary}</div> : null}
           {error ? <div className="cr-error">{error}</div> : null}

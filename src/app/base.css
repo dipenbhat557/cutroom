@@ -112,3 +112,13 @@ body {
   .cr-body { flex-direction: column; }
   .cr-side { width: auto; flex: 0 0 auto; border-right: 0; border-bottom: 1px solid #1e1e20; max-height: 48dvh; }
 }
+
+/* The step currently executing. A ProRes render is ~90s, and without this the
+   panel sits empty and reads as a hang. */
+.cr-step-running {
+  border-left-color: #6ea8fe;
+  opacity: 0.85;
+}
+.cr-step-running .cr-step-mark {
+  color: #6ea8fe;
+}

@@ -135,9 +135,19 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "add_title", command: "graphics.newText", pack: "text",
-    desc: "Add an on-screen text layer (a title), distinct from captions.",
-    args: { text: "string", size: "number — px", durationSeconds: "number" },
-    map: (a) => ({ text: a.text, size: a.size ?? 120, seconds: a.durationSeconds ?? 3 }),
+    desc: "Add an on-screen text layer (a title), distinct from captions. Starts at 0s and lasts durationSeconds unless startSeconds says otherwise.",
+    args: { text: "string", size: "number — px", durationSeconds: "number", startSeconds: "number — when it appears, default 0" },
+    // `time` MUST be explicit. graphics.newText places at the playhead when it
+    // is omitted, so if the viewer has scrubbed, the title lands wherever they
+    // happen to be looking and extends the sequence past the footage — 18s of
+    // video turning into 36s, then 54s on a second run. `seconds` here is the
+    // title's DURATION, which is not what it means on captions.add.
+    map: (a, s) => ({
+      text: a.text,
+      size: a.size ?? 120,
+      seconds: a.durationSeconds ?? Math.max(3, s.sequence?.durationSeconds ?? 3),
+      time: ticks(a.startSeconds ?? 0),
+    }),
   },
   {
     name: "set_audio_gain", command: "clip.audioGain", pack: "audio",
@@ -159,7 +169,18 @@ export const TOOLS: Tool[] = [
     // settings, and a bare format renders at the full sequence size — 18s of
     // 1080x1920 GIF takes ~150s, against ~4s for the 640x360 preset.
     map: (a) => {
-      const prores = a.format === "prores" || a.format === "mov";
+      // Refuse rather than quietly hand back a different format. Asking for
+      // H.264 and silently receiving a 640x360 GIF labelled "ok" is worse than
+      // an error: the repair loop turns this into a visible substitution the
+      // viewer can see in the step log.
+      const asked = String(a.format ?? "gif").toLowerCase();
+      if (/h\.?264|h\.?265|hevc|mp4|avc/.test(asked)) {
+        throw new Error(
+          "H.264/MP4 cannot encode in this browser build (no thread pool in WebAssembly). " +
+          "Re-run export_video with format \"gif\" (fast) or \"prores\" (full frame, slow).",
+        );
+      }
+      const prores = asked === "prores" || asked === "mov";
       return {
         preset: prores ? "Apple ProRes 422 Proxy" : "Animated GIF 640\u00d7360",
         path: prores ? "/exports/cutroom.mov" : "/exports/cutroom.gif",

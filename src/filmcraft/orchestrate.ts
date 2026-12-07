@@ -128,7 +128,14 @@ async function postOrchestrate(body: unknown) {
 export async function runInstruction(
   api: FilmcraftApi,
   instruction: string,
-  opts: { model?: string; onStep?: (s: StepOutcome) => void; onPlan?: (p: Plan & { model: string }) => void } = {},
+  opts: {
+    model?: string;
+    onStep?: (s: StepOutcome) => void;
+    onPlan?: (p: Plan & { model: string }) => void;
+    /** Fires before a step runs, so a slow one (a 90s ProRes render) is visible
+        while it happens rather than only once it is over. */
+    onStepStart?: (s: { index: number; tool: string; why: string }) => void;
+  } = {},
 ): Promise<RunReport> {
   const began = Date.now();
   let cost = 0;
@@ -151,6 +158,7 @@ export async function runInstruction(
 
   for (const [index, step] of (plan.steps ?? []).entries()) {
     const started = Date.now();
+    opts.onStepStart?.({ index, tool: step.tool, why: step.why });
     let checked: Checked = checkStep(step, index, catalogue, state);
     let repairs = 0;
     let refreshedCatalogue = false;
@@ -188,8 +196,23 @@ export async function runInstruction(
       try {
         params = tool.map(args, state);
       } catch (e) {
-        outcome = { index, tool: tool.name, command: tool.command, why: step.why, status: "failed", error: `could not build params: ${e instanceof Error ? e.message : String(e)}`, repairs, ms: Date.now() - started };
-        break;
+        // A tool can refuse its own arguments — asking for H.264 is the case
+        // this exists for. That refusal carries the fix in its message, so it
+        // is worth a repair rather than an immediate dead end.
+        const why = e instanceof Error ? e.message : String(e);
+        if (repairs >= MAX_REPAIRS) {
+          outcome = { index, tool: tool.name, command: tool.command, why: step.why, status: "failed", error: why, repairs, ms: Date.now() - started };
+          break;
+        }
+        repairs++;
+        const fixed = await repairStep(checked.step, why, state, catalogue);
+        cost += fixed.cost;
+        if (!fixed.step) {
+          outcome = { index, tool: tool.name, command: tool.command, why: step.why, status: "failed", error: why, repairs, ms: Date.now() - started };
+          break;
+        }
+        checked = checkStep(fixed.step, index, catalogue, state);
+        continue;
       }
 
       try {
