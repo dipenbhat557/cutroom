@@ -91,6 +91,10 @@ function EditorInner() {
           setDownload({ name, url: URL.createObjectURL(new Blob([bytes as BlobPart])) });
         }
       }
+      if (report.steps.length === 0) {
+        setError("The model returned an empty plan. Press Run to try again, or rephrase the instruction.");
+        return;
+      }
       const landed = report.steps.filter((s) => s.status === "ok" || s.status === "repaired").length;
       setSummary(
         landed + "/" + report.steps.length + " steps · " +

@@ -136,8 +136,15 @@ export async function runInstruction(
   let state = await readState(api);
   let catalogue = await liveCatalogue(api);
 
-  const plan = await postOrchestrate({ mode: "plan", instruction, state, model: opts.model });
+  let plan = await postOrchestrate({ mode: "plan", instruction, state, model: opts.model });
   cost += plan.usage?.cost ?? 0;
+  // An empty plan is a silent no-op: the run "succeeds" having done nothing,
+  // which reads as the product being broken. It happens rarely, so re-plan
+  // once before accepting it.
+  if (!plan.steps?.length) {
+    plan = await postOrchestrate({ mode: "plan", instruction, state, model: opts.model });
+    cost += plan.usage?.cost ?? 0;
+  }
   opts.onPlan?.(plan);
 
   const outcomes: StepOutcome[] = [];
