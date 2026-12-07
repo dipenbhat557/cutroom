@@ -1,0 +1,10 @@
+# NOTE: when this file exists Vercel ignores .gitignore entirely, so every
+# exclusion has to be restated here. Critically, public/filmcraft/ is
+# gitignored (67 MB wasm) but MUST ship — the editor 404s without it.
+.git
+node_modules
+.next
+.env
+.env*.local
+*.log
+.DS_Store

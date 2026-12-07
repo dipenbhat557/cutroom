@@ -12,3 +12,14 @@ tsconfig.tsbuildinfo
 
 .env*
 .idea
+
+# local secrets
+.env*.local
+.env
+
+# vendored wasm (70MB)
+/public/filmcraft
+
+# Next.js writes these on `next dev`; not part of the fork.
+AGENTS.md
+CLAUDE.md

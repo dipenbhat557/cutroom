@@ -220,11 +220,13 @@ export function OpenHiggsfieldApp({ fontClassName = "" }: { fontClassName?: stri
     if (historyLoaded) void saveHistory(history);
   }, [historyLoaded, history]);
 
+  /* FORK CHANGE: upstream opens the key modal on mount, so a first-time
+     visitor meets a credential wall before any of the studio. The editor needs
+     no platform key at all, so the first screen must stay reachable — the modal
+     still opens on the first generate attempt, which is when the key is
+     actually required. */
   useEffect(() => {
-    void hasPlatformCredentials().then((ready) => {
-      setKeyConfigured(ready);
-      if (!ready) setKeysOpen(true);
-    });
+    void hasPlatformCredentials().then(setKeyConfigured);
   }, []);
 
   useEffect(() => {

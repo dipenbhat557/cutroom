@@ -516,6 +516,27 @@
   animation: ohf-pulse 2.4s ease-in-out infinite;
 }
 
+/* The editor opens on built-in footage, so it carries a quiet "no key" mark:
+   the one control on this bar a first-time visitor can use immediately. */
+.ohf-editlink {
+  text-decoration: none;
+}
+.ohf-editlink-free {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tx4);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+@media (max-width: 860px) {
+  .ohf-editlink-free {
+    display: none;
+  }
+}
+
 /* ---------- main ---------- */
 
 .ohf-main {
@@ -3733,4 +3754,12 @@ a.ohf-btn-solid {
   .ohf-generate-sheen {
     display: none;
   }
+}
+
+/* Sits under Recreate as the second whole-run action. Same shape so the pair
+   reads as one set; quieter fill because Recreate is the studio's main loop. */
+.ohf-viewer-edit {
+  margin-top: 8px;
+  text-decoration: none;
+  justify-content: center;
 }

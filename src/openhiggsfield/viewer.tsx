@@ -10,6 +10,7 @@ import {
   CheckIcon,
   CloseIcon,
   CopyIcon,
+  CutIcon,
   DownloadIcon,
   HeartIcon,
   OpenOutIcon,
@@ -301,6 +302,20 @@ export function Viewer({
               <RetryIcon />
               Recreate
             </button>
+            {/* The other half of the loop: a finished video goes straight to the
+                editor, carrying its URL. The editor fetches it back through this
+                deployment's proxy, because the platform CDN refuses a
+                cross-origin read — the same refusal the download below names. */}
+            {item.kind === "video" && url && (
+              <a
+                className="ohf-cta ohf-viewer-edit"
+                href={`/edit?src=${encodeURIComponent(url)}`}
+                title="Edit this video with plain language"
+              >
+                <CutIcon />
+                Edit this video
+              </a>
+            )}
             {/* Names the refusal and the way past it: the same press, now
                 falling through to the anchor's own navigation, hands the file
                 to a tab the browser can save from. */}

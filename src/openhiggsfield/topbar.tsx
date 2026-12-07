@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { VIEWS, VIEW_LABELS, type GalleryView } from "./data";
-import { AssetsIcon, HeartIcon, ImageIcon, KeyIcon, VideoIcon } from "./icons";
+import { AssetsIcon, CutIcon, HeartIcon, ImageIcon, KeyIcon, VideoIcon } from "./icons";
 
 const VIEW_ICONS: Record<GalleryView, () => React.ReactNode> = {
   image: () => <ImageIcon />,
@@ -72,7 +72,7 @@ export function Topbar({
 
   return (
     <div className="ohf-topbar">
-      <h1 className="ohf-sr">OpenHiggsfield AI — Open source AI studio</h1>
+      <h1 className="ohf-sr">Cutroom — Generate video, then edit it by typing</h1>
 
       <div className="ohf-bar ohf-enter-1">
         <div
@@ -124,6 +124,14 @@ export function Topbar({
           whether one is held and opens the modal that sets it — and its lamp is
           the studio's liveness, the one place accent moves. */}
       <div className="ohf-bar ohf-enter-1">
+        {/* The editor is the one thing here that needs no platform key — it
+            opens on built-in footage — so it must be reachable from the first
+            screen rather than only from a finished generation. */}
+        <a className="ohf-key ohf-editlink" href="/edit" data-ready="true">
+          <CutIcon />
+          <span className="ohf-key-text">Editor</span>
+          <span className="ohf-editlink-free">no key</span>
+        </a>
         <button
           type="button"
           className="ohf-key"

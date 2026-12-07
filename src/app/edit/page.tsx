@@ -1,0 +1,211 @@
+"use client";
+
+import { Suspense, useCallback, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { FilmcraftCanvas } from "@/filmcraft/filmcraft-canvas";
+import type { FilmcraftApi } from "@/filmcraft/load-filmcraft";
+import { runInstruction, type StepOutcome } from "@/filmcraft/orchestrate";
+
+const EXAMPLES = [
+  "fill the frame, warm it up and caption it SUNSET",
+  "punch in slowly over the first three seconds and ease it",
+  "find the shot changes, then grade it like faded film",
+  "half speed, cool blue grade, big captions saying SLOW DOWN",
+];
+
+const ORCHESTRATOR_MODELS = [
+  { id: "deepseek/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash", note: "default, ~$0.0003 an edit" },
+  { id: "openai/gpt-oss-120b", label: "gpt-oss 120B", note: "~$0.0007 an edit" },
+  { id: "qwen/qwen3.5-plus-20260420", label: "Qwen 3.5 Plus", note: "~$0.004 an edit" },
+  { id: "z-ai/glm-5.3", label: "GLM 5.3", note: "stronger, ~$0.03 an edit" },
+];
+
+function statusMark(status: StepOutcome["status"]) {
+  if (status === "ok") return "OK";
+  if (status === "repaired") return "FIXED";
+  if (status === "rejected") return "BLOCKED";
+  return "FAILED";
+}
+
+function EditorInner() {
+  const params = useSearchParams();
+  const src = params.get("src");
+
+  const apiRef = useRef<FilmcraftApi | null>(null);
+  const [booted, setBooted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [instruction, setInstruction] = useState(EXAMPLES[0]);
+  const [model, setModel] = useState(ORCHESTRATOR_MODELS[0].id);
+  const [intent, setIntent] = useState("");
+  const [steps, setSteps] = useState<StepOutcome[]>([]);
+  const [summary, setSummary] = useState("");
+  const [error, setError] = useState("");
+  const [download, setDownload] = useState<{ name: string; url: string } | null>(null);
+
+  const onReady = useCallback(
+    async (api: FilmcraftApi) => {
+      apiRef.current = api;
+      try {
+        if (src) {
+          await api.importUrl("/api/proxy-video?src=" + encodeURIComponent(src));
+        } else {
+          await api.execute("file.importDemoFootage", { scene: "OceanSunset" });
+        }
+        await api.execute("file.newSequence", { name: "Cutroom", width: 1080, height: 1920, fps: 30, fromItem: 1 });
+        await api.execute("timeline.place", { item: 1, track: "V1", seconds: 0, matchSequence: false });
+        setBooted(true);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [src],
+  );
+
+  const onSave = useCallback((file: { name: string; bytes: ArrayBuffer }) => {
+    const blob = new Blob([file.bytes]);
+    setDownload({ name: file.name, url: URL.createObjectURL(blob) });
+  }, []);
+
+  async function run() {
+    const api = apiRef.current;
+    if (!api || busy) return;
+    setBusy(true);
+    setSteps([]);
+    setIntent("");
+    setSummary("");
+    setError("");
+    try {
+      const report = await runInstruction(api, instruction, {
+        model,
+        onPlan: (p) => setIntent(p.intent),
+        onStep: (s) => setSteps((prev) => [...prev, s]),
+      });
+      const landed = report.steps.filter((s) => s.status === "ok" || s.status === "repaired").length;
+      setSummary(
+        landed + "/" + report.steps.length + " steps · " +
+        (report.totalMs / 1000).toFixed(1) + "s · $" +
+        report.costUsd.toFixed(5) + " · " + report.model,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function exportAs(format: "gif" | "mjpeg") {
+    const api = apiRef.current;
+    if (!api) return;
+    setDownload(null);
+    setError("");
+    const path = format === "gif" ? "/exports/cutroom.gif" : "/exports/cutroom.mov";
+    try {
+      await api.execute("export.quick", { format, path });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <div className="cr-shell">
+      <header className="cr-head">
+        <span className="cr-brand">Cutroom</span>
+        <span className="cr-sub">FilmCraft, driven by an open-model orchestrator</span>
+        <a className="cr-back" href="/">back to the studio</a>
+      </header>
+
+      <div className="cr-body">
+        <aside className="cr-side">
+          <label className="cr-label" htmlFor="cr-instruction">Tell it what to do</label>
+          <textarea
+            id="cr-instruction"
+            className="cr-input"
+            rows={3}
+            value={instruction}
+            onChange={(e) => setInstruction(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") void run();
+            }}
+            disabled={!booted}
+          />
+
+          <div className="cr-row">
+            <select className="cr-select" value={model} onChange={(e) => setModel(e.target.value)} disabled={busy}>
+              {ORCHESTRATOR_MODELS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label} — {m.note}
+                </option>
+              ))}
+            </select>
+            <button className="cr-run" onClick={() => void run()} disabled={!booted || busy}>
+              {busy ? "Planning" : "Run"}
+            </button>
+          </div>
+
+          <div className="cr-examples">
+            {EXAMPLES.map((e) => (
+              <button key={e} className="cr-chip" onClick={() => setInstruction(e)} disabled={busy}>
+                {e}
+              </button>
+            ))}
+          </div>
+
+          {intent ? <p className="cr-intent">{intent}</p> : null}
+
+          <ol className="cr-steps">
+            {steps.map((s) => (
+              <li key={s.index} className={"cr-step cr-step-" + s.status}>
+                <div className="cr-step-head">
+                  <span className="cr-step-mark">{statusMark(s.status)}</span>
+                  <span className="cr-step-tool">{s.tool}</span>
+                  <span className="cr-step-ms">
+                    {s.ms}ms{s.repairs ? " · " + s.repairs + " repaired" : ""}
+                  </span>
+                </div>
+                <div className="cr-step-why">{s.why}</div>
+                {s.command ? (
+                  <code className="cr-step-cmd">
+                    {s.command} {JSON.stringify(s.params ?? {})}
+                  </code>
+                ) : null}
+                {s.error ? <div className="cr-step-err">{s.error}</div> : null}
+              </li>
+            ))}
+          </ol>
+
+          {summary ? <div className="cr-summary">{summary}</div> : null}
+          {error ? <div className="cr-error">{error}</div> : null}
+
+          <div className="cr-exports">
+            <button className="cr-ghost" onClick={() => void exportAs("gif")} disabled={!booted}>
+              Export GIF
+            </button>
+            <button className="cr-ghost" onClick={() => void exportAs("mjpeg")} disabled={!booted}>
+              Export MOV
+            </button>
+          </div>
+
+          {download ? (
+            <a className="cr-download" href={download.url} download={download.name}>
+              Download {download.name}
+            </a>
+          ) : null}
+
+          <p className="cr-note">H.264 cannot encode in the browser build, so exports are GIF, MJPEG or ProRes.</p>
+        </aside>
+
+        <main className="cr-stage">
+          <FilmcraftCanvas onReady={onReady} onSave={onSave} />
+        </main>
+      </div>
+    </div>
+  );
+}
+
+export default function EditPage() {
+  return (
+    <Suspense fallback={<div className="cr-shell" />}>
+      <EditorInner />
+    </Suspense>
+  );
+}

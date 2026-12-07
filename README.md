@@ -1,164 +1,74 @@
-# OpenHiggsfield AI — Open-Source Alternative to Higgsfield AI
+# Cutroom
 
-> **The free, open-source alternative to Higgsfield AI.** Generate images and
-> videos with 38 models from one prompt bar — no closed ecosystem, no studio
-> subscription.
+**Generate a video, then edit it by typing what you want changed.**
 
-## 🌐 Try it Online — No Install Required
+Live: **https://cutroom-delta.vercel.app** · Editor (no key needed): **https://cutroom-delta.vercel.app/edit**
 
-**Hosted version:** [openhiggsfield.ai](https://openhiggsfield.ai)
-
-Image and Video in one studio, in the browser — no Node.js, no setup. Add your
-platform key (`id:secret`) to start generating. The studio itself is free.
+Built for Nikunj Taneja's Conviction Labs brief: *a Higgsfield clone with one added feature — the ability to edit a video using FilmCraft via an open model orchestrator.*
 
 ---
 
-**Why OpenHiggsfield AI instead of Higgsfield AI?**
+## What this is
 
-- **Free & open-source** — no studio subscription, no vendor lock-in
-- **Self-hosted** — clone it, run it, change it
-- **Your key** — generate with your own platform key
-- **38 models** — 8 image, 30 video, one catalog, one composer
+A fork of [**wide-trace/open-higgsfield**](https://github.com/wide-trace/open-higgsfield) — the open-source Higgsfield clone — with **one feature added**: a real non-linear video editor you drive in plain language.
 
----
+Type *"fill the frame, warm it up and caption it SUNSET"* and an open-weight model plans the edit, a validator checks every step against the engine's live command catalogue, and the steps execute as real commands on a real timeline. You watch each one land, with its command, parameters, latency and cost.
 
-Next.js 16 App Router on Vercel · React 19 · plain CSS · Zustand · pnpm
+The editor is **[FilmCraft](https://github.com/storytold/filmcraft)** — a 748-command Rust NLE compiled to WebAssembly, running entirely in the browser. Not a video filter, not an ffmpeg wrapper: the actual editor.
 
----
+## The orchestrator
 
-## Features
+The brief says *open model orchestrator*, so no frontier model touches this path. The default planner is **DeepSeek V4.1 Flash** via OpenRouter; gpt-oss 120B, Qwen 3.5 Plus and GLM 5.3 are selectable in the UI. A typical edit costs **$0.0005** and lands in about four seconds.
 
-### Generate
+```
+SNAPSHOT → ROUTE → PLAN → VALIDATE → EXECUTE → REPAIR → REPORT
+```
 
-- **One composer for Image and Video.** A single prompt bar drives both; the
-  model you pick decides image or video. `⌘/Ctrl + Enter` submits.
-- **38 models in the catalog** — 8 image, 30 video: Soul 2, Soul Cinema, Seedance
-  2.5 (Edit / Extend), Seedance 2.0 (Fast / Mini), Kling 3 (Turbo / Std / Pro / 4K / Motion), Wan, Flux,
-  Ideogram, Recraft, LTX, MiniMax, PixVerse, Grok, Qwen and more. Searchable
-  picker.
-- **Per-model settings.** Aspect ratio, resolution, duration, output format,
-  audio, batch size, prompt enhancement — each model declares its own allow-list
-  and the studio renders exactly that. No parallel hardcoded list.
-- **Media inputs by role.** Start frame, end frame, references, video and audio,
-  each with the per-role cap the model declares. Files upload to Vercel Blob and
-  become public URLs the generate request can carry.
-- **Asset picker.** Attach from your uploads library or from any finished run in
-  history — two tabs over one library, filtered to the role's kind.
-- **Batch.** Up to 4 results per press. Models with a native count setting use it;
-  the rest are submitted once per result, each clearing its own tile.
-- **Live run lifecycle.** Skeletons open in the grid on submit, the request is
-  polled every 4s until a terminal status (10-minute deadline), and each finished
-  result blooms into place on its own clock.
+**Snapshot.** Before planning, the engine is read for real geometry: sequence dimensions from `sequence.inspect().settings`, per-clip source dimensions from the project panel, live clip ids, and the 18 real colour presets this build actually has.
 
-### Gallery
+**Plan.** The model gets that state plus 17 curated tools — not all 748 commands — and returns strict-schema JSON. Grounding the presets in the snapshot is what stopped it inventing a preset called "Warm".
 
-- **Four scopes** — Image, Video, Assets (every finished run) and Favorites —
-  as an arrow-key-navigable tab rail.
-- **Masonry grid** of real runs at their true aspect ratio, newest first, with a
-  gradient placeholder while media loads.
-- **Per-tile actions**: reuse, favorite, delete, select.
-- **Reuse restores model, settings and prompt**, so the same run can be
-  re-rendered, not just re-typed.
-- **Viewer.** Full-size media with prompt (copy in one click), model, resolved
-  settings, timestamp, download, favorite and Recreate.
-- **Selection mode.** Click a tile's checkbox to enter; shift-click extends a
-  range. Bulk download (sequential, with progress and a report of any files the
-  CDN refused), bulk favorite/unfavorite, bulk delete. `Esc` exits.
-- **Undo.** Deletion is reversible for 6 seconds via a bar with a draining
-  hairline, in the strip the composer already reserves.
-- **Empty states** that hand you a starter prompt instead of a blank grid.
+**Validate.** Four gates before anything reaches the engine: the tool exists, `args_json` parses to an object, the command is in this build's catalogue, and it is enabled *right now*. Many commands are gated on UI state an earlier step creates — `captions.setStyle` is disabled until a caption track exists — so a disabled verdict re-reads the catalogue before it is believed.
 
-### State and errors
+**Execute & repair.** Destructive steps renumber clip ids, so state is re-snapshotted after each one. When the engine rejects a step, its own error message is the repair prompt — bounded to two attempts. If a step still cannot land it is reported as failed, not quietly dropped.
 
-- **History persists** in IndexedDB in this browser (60 records). Favorites are
-  a deliberate keep and never age out of the cap. Result URLs belong to the
-  generation platform, so old history can outlive its CDN lifetime and show gaps.
-- **Failed, NSFW and canceled runs** are recorded as failed tiles carrying the
-  reason and a retry that restores the prompt and model.
-- **Your own platform key.** Entered in a modal, stored by a server action in an
-  httpOnly cookie. A missing key opens the modal — it never fails silently. The
-  topbar lamp states whether a key is held and whether a run is in flight.
+## Honest limits
 
----
+- **H.264 cannot encode in the browser build** — it needs a thread pool WebAssembly does not get here. Verified: `crossOriginIsolated` and `SharedArrayBuffer` both true changes nothing. GIF, MJPEG, ProRes and image sequences all export fine, and those are what the editor offers.
+- **Generation needs your own Higgsfield key**, exactly as upstream designed it. The editor does not — it opens on built-in demo footage, so the added feature is usable immediately.
+- The FilmCraft wasm is **67 MB**, so first load of `/edit` is genuinely slow.
 
-## Architecture
+## What changed from upstream
 
-Each generate is one object: `{ model, prompt, media, settings }`.
+| File | Change |
+|---|---|
+| `src/filmcraft/load-filmcraft.ts` | Loads FilmCraft's wasm-bindgen glue past the bundler. The import lives inside a module `<script>` as a string, so neither Turbopack nor webpack rewrites it. |
+| `src/filmcraft/filmcraft-canvas.tsx` | The page-host canvas. Event listeners attach *before* boot because `filmcraft:ready` fires during `start()`. |
+| `src/filmcraft/tools.ts` | 17 curated tools over 748 engine commands, with the tick-rate constant (254,016,000,000/s). |
+| `src/filmcraft/validate.ts` | The four gates. |
+| `src/filmcraft/orchestrate.ts` | Snapshot, run loop, repair, cost accounting. |
+| `src/app/api/orchestrate/route.ts` | Model routing and the strict JSON schema. Keeps the key server-side. |
+| `src/app/api/proxy-video/route.ts` | Same-origin proxy with a host allowlist, because FilmCraft cannot fetch cross-origin. The allowlist is deliberate — an open proxy would let anyone fetch anything through this deployment. |
+| `src/app/edit/page.tsx` | The editor UI: instruction box, model picker, live step log. |
+| `src/openhiggsfield/topbar.tsx` | Added the keyless `Editor` entry point. |
+| `src/openhiggsfield/viewer.tsx` | Added "Edit this video" on a finished run. |
+| `src/openhiggsfield/openhiggsfield-app.tsx` | Upstream opens the API-key modal on mount; that wall is removed so a first-time visitor reaches the editor. The modal still opens on the first generate attempt. |
 
-- **The UI builds that object** and hands it to a server action. The action
-  resolves it against the catalog and maps it to the generation API's own
-  fields (`image_urls`, `aspect_ratio`, …).
-- **Server actions are the only caller.** The browser never talks to the
-  generation API. Submit is `POST /{model}`; status is
-  `GET /requests/{id}/status`. Auth is `Authorization: Key <api_key>`.
-- **The catalog is the source of truth** (`src/generation/catalog/`). A new entry
-  appears in the picker, brings its own settings rail and media roles, and needs
-  no studio changes.
-- **Five small Zustand stores** — shared image/video prompt, shared image/video
-  media, `settings[modelId]`, and a tiny `active` store. No store per model.
-- **Uploads** go client-direct to Vercel Blob through `/api/blob`, which issues
-  scoped tokens. `blob:` URLs are preview-only.
+## Credit
 
----
+The studio — the gallery, composer, model settings, viewer and its CSS — is **[wide-trace/open-higgsfield](https://github.com/wide-trace/open-higgsfield)** (7.8k★) and is their work, not mine. **That repository ships no licence file, so all rights are reserved to its authors**; this fork exists as a contest entry and makes no ownership claim over it.
 
-## Getting started
+FilmCraft is [storytold/filmcraft](https://github.com/storytold/filmcraft), MIT/Apache-2.0.
+
+Everything under `src/filmcraft/`, `src/app/edit/` and `src/app/api/orchestrate/` is mine.
+
+— [Dipendra Bhatta](https://dipen.info) · [@dipenbhat557](https://x.com/dipenbhat557)
+
+## Running it
 
 ```bash
 pnpm install
-pnpm dev            # http://localhost:3000
+# FilmCraft's web build goes in public/filmcraft/ (67 MB, not committed)
+echo "OPENROUTER_API_KEY=sk-or-..." > .env.local
+pnpm dev
 ```
-
-Open the studio, press **Add key**, and paste your platform key as `id:secret`.
-
-### Environment
-
-```bash
-HF_API_BASE_URL=                      # generation API origin, server only
-OPEN_HIGGSFIELD_READ_WRITE_TOKEN=     # Vercel Blob read-write token
-```
-
-### Commands
-
-| Command | What it does |
-| --- | --- |
-| `pnpm dev` | Dev server on port 3000 |
-| `pnpm build` | Production build |
-| `pnpm start` | Serve the production build |
-| `pnpm brand` | Rebuild the icons and OG card in `public/` |
-
----
-
-## Layout
-
-```
-src/
-  app/          /  is the full-viewport studio and the only page
-                /api/blob issues upload tokens
-                base.css owns the document canvas
-  generation/   generate requests, server actions, API mapping, catalog, stores
-  openhiggsfield/
-                the studio surface: composer, gallery, viewer, model picker,
-                settings, asset picker, selection bar — and openhiggsfield.css
-```
-
----
-
-## Design principles
-
-Dark studio ground, a single lime accent `#d1fe17`, Inter throughout. The chrome
-stays neutral so the generated work is the only color on the surface.
-
-1. **The tool disappears into the task** — expression never obscures state or
-   affordance.
-2. **Accent is state, not decoration** — selection, primary action, liveness only.
-3. **Data is data** — settings, counts and durations read in tabular numerals.
-   One typeface throughout; no monospace anywhere.
-4. **Motion conveys state** — the generation lifecycle, the arrival of a run.
-   Nothing loops decoratively.
-5. **Every control ships all its states** — hover, focus, active, disabled,
-   loading, error, empty.
-6. **The catalog is the source of truth** — the studio renders what the model
-   declares, never a parallel hardcoded list.
-
-Built for people who work in long sessions, iterating on prompts, inputs and
-settings.
